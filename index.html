@@ -104,6 +104,8 @@ tailwind.config={theme:{extend:{
 <script src="open-core.js"></script>
 <script src="smart-core.js"></script>
 <script src="knowledge.js"></script>
+<script src="places-more.js"></script>
+<script src="places-wiki.js"></script>
 
 <script type="text/babel" data-presets="react">
 const {useState,useEffect,useMemo,useRef} = React;
@@ -132,7 +134,7 @@ const FEATURED=['tokyo','osaka','kyoto','hokkaido'];
 const REGIONS=(window.TabiOpen&&window.TabiOpen.REGIONS)||{};
 ((window.TabiOpen&&window.TabiOpen.PREFS)||[]).forEach(p=>{ const x={region:p.region,cap:p.cap,lat:p.lat,lng:p.lng}; if(CITIES[p.key]) Object.assign(CITIES[p.key],x); else CITIES[p.key]={name:p.th,ja:p.ja,en:p.en,...x}; });
 const cityGroups=()=>Object.entries(REGIONS).map(([r,label])=>[label,Object.entries(CITIES).filter(([,c])=>c.region===r)]).filter(([,l])=>l.length);
-const cityOptions=(keep=()=>true)=>{ const g=cityGroups(); return g.length?g.map(([label,l])=><optgroup key={label} label={label}>{l.filter(([k])=>keep(k)).map(([k,c])=><option key={k} value={k}>{c.name}</option>)}</optgroup>):Object.entries(CITIES).filter(([k])=>keep(k)).map(([k,c])=><option key={k} value={k}>{c.name}</option>); };
+const cityOptions=(keep=()=>true)=>{ const g=cityGroups(); return g.length?g.map(([label,l])=><optgroup key={label} label={label}>{l.filter(([k])=>keep(k)).map(([k,c])=><option key={k} value={k}>{c.name}{CURATED_CITIES.includes(k)?' ★':''}</option>)}</optgroup>):Object.entries(CITIES).filter(([k])=>keep(k)).map(([k,c])=><option key={k} value={k}>{c.name}{CURATED_CITIES.includes(k)?' ★':''}</option>); };
 const CATS = {
   temple:{th:'วัด/ศาลเจ้า',c:'#A4553A'}, food:{th:'ร้านอาหาร',c:'#A87428'}, cafe:{th:'คาเฟ่',c:'#7A5A44'},
   view:{th:'จุดชมวิว',c:'#4E6878'}, nature:{th:'ธรรมชาติ',c:'#4F6B3A'}, shop:{th:'ช้อปปิ้ง',c:'#8A5A6E'},
@@ -175,6 +177,15 @@ const PLACES = [
  {id:'jozankei',access:'bus',city:'hokkaido',name:'ออนเซ็นโจซังเค',ja:'定山渓温泉',cat:'onsen',lat:42.9676,lng:141.1640,dur:180,cost:2000,addr:'北海道札幌市南区定山渓温泉',desc:'ออนเซ็นในหุบเขา ใกล้ซัปโปโร'},
  {id:'ramenyokocho',city:'hokkaido',name:'ซอยราเมงซัปโปโร',ja:'元祖さっぽろラーメン横丁',cat:'food',lat:43.0547,lng:141.3533,dur:45,cost:1100,addr:'北海道札幌市中央区南5条西3',desc:'ราเมงมิโซะต้นตำรับ'}
 ];
+// extra curated places from places-more.js; each one is checked so a bad line can't break the app
+(window.TABITOMO_MORE_PLACES||[]).forEach(p=>{ if(p&&p.id&&CITIES[p.city]&&CATS[p.cat]&&Number.isFinite(+p.lat)&&Number.isFinite(+p.lng)&&!PLACES.some(x=>x.id===p.id)) PLACES.push({dur:60,cost:0,addr:'',desc:'',...p,lat:+p.lat,lng:+p.lng}); });
+// entry fee text: null = unknown (places from Wikipedia/Wikidata), 0 = free
+const costTxt=(p,rate)=>p.cost==null?'ค่าเข้า: ดูเว็บทางการ':p.cost?`¥${fmt(p.cost)}`+(rate!==undefined?` (฿${fmt(p.cost*(rate||RATE_DEFAULT))})`:''):'ฟรี';
+const safeUrl=u=>typeof u==='string'&&/^https?:\/\//i.test(u)?u:null;
+// source links for places that came from Wikipedia/Wikidata (places-wiki.js)
+function PlaceSrc({p}){ if(!p||!(p.wiki||p.site)) return null; const w=p.wiki&&safeUrl('https://ja.wikipedia.org/wiki/'+encodeURIComponent(p.wiki)), s=safeUrl(p.site);
+  return <div className="text-xs text-muted flex flex-wrap gap-x-3">ที่มา:{w&&<a className="underline min-h-[44px] inline-flex items-center" href={w} target="_blank" rel="noopener noreferrer">Wikipedia</a>}{s&&<a className="underline min-h-[44px] inline-flex items-center" href={s} target="_blank" rel="noopener noreferrer">เว็บทางการ</a>}{p.qid&&<a className="underline min-h-[44px] inline-flex items-center" href={'https://www.wikidata.org/wiki/'+p.qid} target="_blank" rel="noopener noreferrer">Wikidata</a>}</div>; }
+const CURATED_CITIES=[...new Set(PLACES.filter(p=>p.cat!=='hotel').map(p=>p.city))];
 const PL = Object.fromEntries(PLACES.map(p=>[p.id,p]));
 
 /* --- transport estimate (mock routing; replace with a transit API) --- */
@@ -378,6 +389,7 @@ function Photo({city='tokyo',kind,ratio='aspect-[3/2]',caption,className='',alt}
     {src&&!bad?<img src={src} alt={alt||`ภาพ${CITIES[city]?.name||''}`} loading="lazy" onError={()=>setBad(true)} className="ph absolute inset-0 w-full h-full object-cover"/>:<Scene city={city} className="ph absolute inset-0 w-full h-full"/>}
   </div>{(caption||(src&&!bad&&PHOTO_CREDITS[key]))&&<figcaption className="mt-2 text-xs text-muted flex justify-between gap-3"><span>{caption}</span>{src&&!bad&&PHOTO_CREDITS[key]&&<span>ภาพ: {PHOTO_CREDITS[key]}</span>}</figcaption>}</figure>; }
 const CITY_STORY={tokyo:'เมืองใหญ่ที่วัดเก่ากับตึกสูงอยู่ห่างกันไม่กี่สถานี ไปได้แทบทุกที่ด้วยรถไฟ',kyoto:'อดีตเมืองหลวงที่มีวัดและศาลเจ้านับพันแห่ง ไปช่วงเช้าตรู่จะได้บรรยากาศที่เงียบที่สุด',osaka:'ได้ชื่อว่าเป็นครัวของญี่ปุ่น เมืองของกินริมทางและผู้คนเป็นกันเอง',hokkaido:'เกาะเหนือสุดที่อากาศเย็นกว่าที่อื่น มีทุ่งกว้าง ทะเล และหิมะในฤดูหนาว'};
+Object.entries(window.TABITOMO_MORE_STORY||{}).forEach(([k,v])=>{ if(!CITY_STORY[k]) CITY_STORY[k]=v; });
 /* ---- Design system: state components (empty / loading / error / success / offline) ---- */
 function EmptyState({icon='spark',title,body,children,compact}){ return <div className={`flex flex-col items-center text-center gap-2 ${compact?'py-6':'py-10'} px-4`}>
   <span className="w-12 h-12 rounded-full bg-tint text-primary grid place-items-center" aria-hidden="true"><Icon name={icon}/></span>
@@ -822,7 +834,7 @@ function AddPlaceModal({open,onClose,city,trip,onAdd,onGoogle,onOpenData}){
       {onGoogle&&API_BASE&&<button type="button" onClick={()=>{onClose(); onGoogle();}} className="text-left text-sm text-muted underline underline-offset-4 min-h-[44px] self-start">หรือค้นหาใน Google Maps →</button>}
       <div className="flex gap-2 flex-wrap"><Chip active={cat==='all'} onClick={()=>setCat('all')}>ทั้งหมด</Chip>{Object.entries(CATS).filter(([k])=>k!=='hotel').map(([k,c])=><Chip key={k} active={cat===k} onClick={()=>setCat(k)}>{c.th}</Chip>)}</div>
       <div className="grid sm:grid-cols-2 gap-2">{list.map(p=><button key={p.id} onClick={()=>{onAdd(p);onClose();}} className="text-left border border-line rounded-md p-3 hover:bg-grey flex gap-3">
-        <span className="w-2 rounded-full shrink-0" style={{background:CATS[p.cat].c}}/><div className="min-w-0"><div className="font-semibold">{p.name}{inPlan.has(p.id)&&<span className="text-xs text-ok ml-1">อยู่ในแพลนแล้ว</span>}</div><div className="ja text-xs text-muted">{p.ja}</div><div className="text-xs text-muted tnum mt-1">{CATS[p.cat].th} · ~{p.dur} นาที · {p.cost?`¥${fmt(p.cost)}`:'ฟรี'}</div></div></button>)}
+        <span className="w-2 rounded-full shrink-0" style={{background:CATS[p.cat].c}}/><div className="min-w-0"><div className="font-semibold">{p.name}{inPlan.has(p.id)&&<span className="text-xs text-ok ml-1">อยู่ในแพลนแล้ว</span>}</div><div className="ja text-xs text-muted">{p.ja}</div><div className="text-xs text-muted tnum mt-1">{CATS[p.cat].th} · ~{p.dur} นาที · {costTxt(p)}</div></div></button>)}
         {!list.length&&<p className="text-muted text-sm">ไม่พบสถานที่ ลองเพิ่มเองด้านล่าง</p>}</div>
       <details className="bg-bg rounded-md p-3"><summary className="cursor-pointer font-medium text-sm">เพิ่มสถานที่เอง</summary>
         <div className="grid sm:grid-cols-3 gap-2 mt-3"><input id="ap-cn" placeholder="ชื่อ" value={custom.name} onChange={e=>setCustom({...custom,name:e.target.value})}/><input id="ap-cj" placeholder="ชื่อญี่ปุ่น/ที่อยู่" value={custom.ja} onChange={e=>setCustom({...custom,ja:e.target.value})}/><input id="ap-cd" type="number" placeholder="นาที" value={custom.dur} onChange={e=>setCustom({...custom,dur:+e.target.value})}/></div>
@@ -844,7 +856,7 @@ function EditStopModal({stop,onClose,onSave}){
       {p.approx&&<p className="text-xs text-warn">พิกัดที่เก็บไว้หมดอายุ (เก็บได้ 30 วันตามเงื่อนไข Google) เวลาเดินทางของจุดนี้จึงคำนวณจากกลางเมืองไปก่อน</p>}</div>
     :p.source==='open'?<div className="flex flex-col gap-1.5 bg-bg rounded-md p-3 text-sm"><div className="flex items-center gap-2 justify-between"><span className="text-xs text-muted">{oCatLabel(p)} · พิกัด {coordTxt(p)}</span><SourceTag kind="open"/></div>
       <div className="text-xs">{p.addr||'ไม่มีข้อมูลที่อยู่'}</div>{p.ja&&<div className="ja text-sm">{p.ja}</div>}<OSources p={p}/></div>
-    :<><p className="text-sm text-muted">{p.desc}</p><div className="ja text-sm bg-bg rounded-md p-3">{p.addr||p.ja}</div></>}
+    :<><p className="text-sm text-muted">{p.desc}</p><div className="ja text-sm bg-bg rounded-md p-3">{p.addr||p.ja}</div><PlaceSrc p={p}/></>}
     {isG&&<Field label={<span className="flex items-center gap-2">ชื่อเรียกของคุณ (เห็นได้ตอนออฟไลน์)<SourceTag kind="user"/></span>}><input id="es-label" value={s.custom?.name||''} maxLength={80} onChange={e=>setS({...s,custom:{...s.custom,name:e.target.value}})} placeholder={live?.name||'ตั้งชื่อเอง'}/></Field>}
     <div className="grid grid-cols-2 gap-3"><Field label="เวลาเริ่ม"><input id="es-start" type="time" value={s.start} onChange={e=>setS({...s,start:e.target.value})}/></Field><Field label="ใช้เวลา (นาที)"><input id="es-dur" type="number" min="10" step="5" value={s.duration} onChange={e=>setS({...s,duration:+e.target.value})}/></Field></div>
     <div className="grid grid-cols-2 gap-3"><Field label="เวลาเปิด (ถ้ารู้)"><input id="es-open" type="time" value={s.open||''} onChange={e=>setS({...s,open:e.target.value||undefined})}/></Field><Field label="เวลาปิด (ถ้ารู้)"><input id="es-close" type="time" value={s.close||''} onChange={e=>setS({...s,close:e.target.value||undefined})}/></Field></div>
@@ -1002,7 +1014,7 @@ function AIPanel({open,onClose,trip,day,updTrip,flash,undoable,rate=RATE_DEFAULT
     const cities=[...new Set(targetDays.map(i=>trip.days[i].city))];
     if(API_BASE&&navigator.onLine!==false){ const ids=Object.values(gCands(trip,cities)).map(g=>g.sv.gid).slice(0,8); await Promise.allSettled(ids.map(id=>gDetails(id,'full'))); }
     const gC=gCands(trip,cities); const oC=oCands(trip,cities);
-    const cand=[...PLACES.filter(p=>cities.includes(p.city)).map(p=>`${p.id}|${p.city}|${p.name}|${CATS[p.cat].th}|${p.dur}นาที|¥${p.cost}`),
+    const cand=[...PLACES.filter(p=>cities.includes(p.city)).map(p=>`${p.id}|${p.city}|${p.name}|${CATS[p.cat].th}|${p.dur}นาที|${p.cost==null?'ค่าเข้าไม่ทราบ':'¥'+p.cost}`),
       ...Object.values(gC).map(g=>`${g.id}|${g.city}|${g.name}|${CATS[g.cat]?.th||'อื่น ๆ'}|60นาที|ราคา: ไม่มีข้อมูล|${g.facts}`),
       ...Object.values(oC).map(o=>`${o.id}|${o.city}|${o.name}|${CATS[o.cat]?.th||'อื่น ๆ'}|60นาที|ราคา: ไม่มีข้อมูล|${o.facts}`)].join('\n');
     const spentTHB=trip.expenses.reduce((a,e)=>a+toTHB(e,rate),0);
@@ -1850,20 +1862,20 @@ function Explore({trip,updTrip,st,flash,dayIdx,undoable}){
   return <div className="flex flex-col gap-5">
     <div><Label>สำรวจ</Label><h1 className="display text-[34px] md:text-[46px] leading-[1.12] mt-3">ที่เที่ยว ร้านอาหาร และคาเฟ่</h1></div>
     <div className="flex gap-2 flex-wrap items-center">{FEATURED.map(k=><Chip key={k} active={city===k} onClick={()=>setCity(k)}>{CITIES[k].name} <span className="ja opacity-70">{CITIES[k].ja}</span></Chip>)}
-      <select id="ex-city" aria-label="จังหวัดอื่น" value={FEATURED.includes(city)?'':city} onChange={e=>e.target.value&&setCity(e.target.value)} className={`!w-auto min-h-[44px] ${FEATURED.includes(city)?'':'!border-primary !border-2'}`}><option value="">จังหวัดอื่น (47 จังหวัด)</option>{cityOptions(k=>!FEATURED.includes(k))}</select></div>
+      <select id="ex-city" aria-label="จังหวัดอื่น" value={FEATURED.includes(city)?'':city} onChange={e=>e.target.value&&setCity(e.target.value)} className={`!w-auto min-h-[44px] ${FEATURED.includes(city)?'':'!border-primary !border-2'}`}><option value="">จังหวัดอื่น (★ = มีที่แนะนำ)</option>{cityOptions(k=>!FEATURED.includes(k))}</select></div>
     <div className="flex border-b border-line overflow-x-auto" role="tablist" aria-label="แหล่งข้อมูลสถานที่">{[['app','แนะนำในแอป'],['open','ข้อมูลเปิด (ฟรี)'],['google','Google Maps']].map(([k,l])=><button key={k} id={'src-'+k} role="tab" aria-selected={src===k} onClick={()=>setSrc(k)} className={`px-3 sm:px-4 min-h-[48px] text-sm -mb-px border-b-2 whitespace-nowrap ${src===k?'border-primary text-primary font-semibold':'border-transparent text-muted hover:text-ink'}`}>{l}</button>)}</div>
     {src==='open'?<OpenExplore trip={trip} updTrip={updTrip} st={st} flash={flash} dayIdx={dayIdx} city={city} undoable={undoable}/>:src==='google'?<GoogleExplore trip={trip} updTrip={updTrip} st={st} flash={flash} dayIdx={dayIdx} city={city} undoable={undoable}/>:<>
     <section className="grid md:grid-cols-12 gap-6 md:gap-10 items-end rise" aria-label={`เกี่ยวกับ${CITIES[city].name}`}>
       <Photo city={city} ratio="aspect-[16/9] md:aspect-[2/1]" className="md:col-span-8 -mx-4 md:mx-0"/>
       <div className="md:col-span-4 flex flex-col gap-3 md:pb-2"><Label>{CITIES[city].en}</Label><h2 className="display text-[34px] leading-tight">{CITIES[city].name} <span className="ja text-2xl text-muted font-normal">{CITIES[city].ja}</span></h2><p className="story">{CITY_STORY[city]||(CITIES[city].cap?`เมืองหลักของจังหวัดคือ${CITIES[city].cap}`:'')}</p><p className="text-xs text-muted tnum">{PLACES.filter(p=>p.city===city&&p.cat!=='hotel').length} สถานที่ในรายการ</p></div>
     </section>
-    {!PLACES.some(p=>p.city===city&&p.cat!=='hotel')&&<Notice title={`ยังไม่มีสถานที่แนะนำของ${CITIES[city].name}ในแอป`}><p>ตอนนี้แอปมีสถานที่ที่คัดไว้เฉพาะโตเกียว โอซาก้า เกียวโต และฮอกไกโด ส่วนจังหวัดนี้ค้นจากข้อมูลเปิด OpenStreetMap ได้ฟรี หรือเพิ่มสถานที่เองในหน้าแพลน</p><Btn variant="soft" className="mt-2" onClick={()=>setSrc('open')}>ค้นจากข้อมูลเปิด</Btn></Notice>}
+    {!PLACES.some(p=>p.city===city&&p.cat!=='hotel')&&<Notice title={`ยังไม่มีสถานที่แนะนำของ${CITIES[city].name}ในแอป`}><p>ตอนนี้แอปมีสถานที่ที่คัดไว้ใน {CURATED_CITIES.map(k=>CITIES[k].name).join(' ')} ส่วนจังหวัดนี้ค้นจากข้อมูลเปิด OpenStreetMap ได้ฟรี หรือเพิ่มสถานที่เองในหน้าแพลน</p><Btn variant="soft" className="mt-2" onClick={()=>setSrc('open')}>ค้นจากข้อมูลเปิด</Btn></Notice>}
     <nav aria-label="เลือกหมวดจากภาพ" className="grid grid-cols-3 gap-x-1.5 gap-y-6 md:gap-6">{[['food','食','กินอะไรดี','col-span-2 md:col-span-1','h-[210px] md:h-auto md:aspect-[4/3]'],['temple','寺','วัดและศาลเจ้า','col-span-1','h-[210px] md:h-auto md:aspect-[4/3]'],['onsen','湯','แช่ออนเซ็น','col-span-3 md:col-span-1','aspect-[16/9] md:aspect-[4/3]']].map(([k,ja,th,span,ratio])=><button key={k} onClick={()=>setCat(cat===k?'all':k)} aria-pressed={cat===k} className={`text-left group min-w-0 ${span}`}>
       <Photo kind={k} city={city} ratio={ratio} alt={th}/>
       <span className={`mt-2 flex items-baseline gap-2 text-sm ${cat===k?'text-primary font-semibold':''}`}><span className="ja display text-lg">{ja}</span><span className="underline-offset-4 group-hover:underline">{th}</span></span></button>)}</nav>
     <input id="ex-q" value={q} onChange={e=>setQ(e.target.value)} placeholder="ค้นหา เช่น ราเมง, ซากุระ, 寺"/>
     <div className="scroll-x"><div className="flex gap-2 w-max pb-1"><Chip active={cat==='all'} onClick={()=>setCat('all')}>ทั้งหมด</Chip>{Object.entries(CATS).filter(([k])=>k!=='hotel').map(([k,c])=><Chip key={k} active={cat===k} onClick={()=>setCat(k)}>{c.th}</Chip>)}<Chip active={onlyFav} onClick={()=>setOnlyFav(!onlyFav)}>♥ ที่บันทึกไว้</Chip></div></div>
-    <p className="text-sm text-muted">เรียงตามคะแนนโหวตของเพื่อนร่วมทริป กดโหวตเพื่อช่วยกันเลือกที่เที่ยว</p>
+    <p className="text-sm text-muted">เรียงตามคะแนนโหวตของเพื่อนร่วมทริป กดโหวตเพื่อช่วยกันเลือกที่เที่ยว · ค่าเข้าและเวลาเป็นค่าประมาณ ควรเช็กเว็บทางการก่อนไป</p>
     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">{list.map(p=>{const v=trip.votes[p.id]||[];const isFav=trip.favorites.includes(p.id);
       return <Card key={p.id} className="overflow-hidden flex flex-col">
         <div className="h-[3px]" style={{background:CATS[p.cat].c}}/>
@@ -1871,7 +1883,8 @@ function Explore({trip,updTrip,st,flash,dayIdx,undoable}){
           <div className="flex justify-between gap-2"><div className="min-w-0"><div className="font-semibold">{p.name}</div><div className="ja text-sm text-muted">{p.ja}</div></div>
             <button onClick={()=>fav(p.id)} className={`w-11 h-11 grid place-items-center rounded-lg shrink-0 ${isFav?'text-primary':'text-muted hover:bg-grey'}`} aria-label={isFav?'เลิกบันทึก':'บันทึกเป็นที่โปรด'} aria-pressed={isFav}><Icon name="heart" className="w-5 h-5"/></button></div>
           <p className="text-sm text-muted flex-1">{p.desc}</p>
-          <div className="text-xs text-muted tnum">{CATS[p.cat].th} · ~{p.dur} นาที · {p.cost?`¥${fmt(p.cost)} (฿${fmt(p.cost*(st.rate||RATE_DEFAULT))})`:'ฟรี'}</div>
+          <div className="text-xs text-muted tnum">{CATS[p.cat].th} · ~{p.dur} นาที · {costTxt(p,st.rate)}</div>
+          <PlaceSrc p={p}/>
           <div className="flex items-center gap-2 pt-2 flex-wrap">
             <button onClick={()=>vote(p.id)} aria-pressed={v.includes(me)} className={`flex items-center gap-1.5 text-sm px-3 min-h-[44px] rounded-full border ${v.includes(me)?'bg-ai text-white border-ai':'border-line hover:bg-grey'}`}><Icon name="vote" className="w-4 h-4"/>โหวต {v.length}</button>
             <div className="flex -space-x-1.5">{v.map(id=><Avatar key={id} m={trip.members.find(m=>m.id===id)} size="w-6 h-6"/>)}</div>
